@@ -16,7 +16,7 @@ import { useModal } from "@/components/Shared/Modals/modalStore";
 import { modalStyle } from "@/components/Shared/Modals/constants";
 
 type OpenUpdateRequestsAlertModalProps = {
-  onClose?: () => void;
+  onClose: () => void;
   openRequestSectionNames: string[];
 };
 
@@ -55,9 +55,12 @@ const OpenUpdateRequestsAlertModal = ({
                 sx={{ color: BCDesignTokens.supportBorderColorWarning }}
               />
               <Box sx={{ width: "100%" }}>
-                <Typography variant="body2">
-                  This decision cannot be recorded until the holder&apos;s
-                  updates are accepted. Accept the updates in these sections:
+                <Typography variant="body1" sx={{ fontWeight: 700 }}>
+                  Open Update Requests
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  A package decision cannot be made while update requests are pending.
+                  The following sections have open requests:
                 </Typography>
                 <Box
                   component="ul"
@@ -76,6 +79,9 @@ const OpenUpdateRequestsAlertModal = ({
                     </li>
                   ))}
                 </Box>
+                <Typography variant="body2">
+                  Accept or withdraw all open update requests to continue.
+                </Typography>
               </Box>
             </Box>
           </WarningBox>

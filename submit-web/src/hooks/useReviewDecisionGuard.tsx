@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useModal } from "@/components/Shared/Modals/modalStore";
-import OpenUpdateRequestsAlertModal from "@/components/App/Submission/Modals/OpenUpdateRequestsAlertModal";
+import AcceptUpdatesBeforeDecisionModal from "@/components/App/Submission/Modals/AcceptUpdatesBeforeDecisionModal";
 import WithdrawUpdateRequestsDecisionModal from "@/components/App/Submission/Modals/WithdrawUpdateRequestsDecisionModal";
 import { SubmissionPackage } from "@/models/Package";
 import { getReviewDecisionUpdateRequestSections } from "@/utils/updateRequestHelpers";
@@ -31,8 +31,8 @@ export const useReviewDecisionGuard = ({
 
       if (answered.length > 0) {
         setOpen(
-          <OpenUpdateRequestsAlertModal
-            openRequestSectionNames={answered}
+          <AcceptUpdatesBeforeDecisionModal
+            answeredRequestSectionNames={answered}
             onClose={onBlockedClose}
           />,
         );
