@@ -4,7 +4,7 @@ from collections import defaultdict
 from flask import current_app
 
 from submit_api.enums.item_status import ItemStatus
-from submit_api.exceptions import UnprocessableEntityError, ResourceNotFoundError
+from submit_api.exceptions import BadRequestError, UnprocessableEntityError, ResourceNotFoundError
 from submit_api.models import Item as ItemModel
 from submit_api.models import Package as PackageModel
 from submit_api.models import SubmissionReviewEntry
@@ -14,6 +14,7 @@ from submit_api.models.queries.package import PackageItemQueries
 from submit_api.models.submission import SubmissionStatus
 from submit_api.models.submission_review import SubmissionReview, SubmissionReviewStatus
 from submit_api.models.submission_review_entry import SubmissionReviewEntryType
+from submit_api.models.update_request import UpdateRequestStatus
 from submit_api.services.activity_log_service import ActivityLogService
 from submit_api.services.consultation_record_service import ConsultationRecordService
 from submit_api.services.iem_service import IEMTermsOfEngagementService
@@ -21,6 +22,19 @@ from submit_api.services.management_plan_service import ManagementPlanService
 from submit_api.services.package_version_service import PackageVersionService
 from submit_api.utils.constants import SUBMISSION_AWAITING_MANAGER_APPROVAL_EMAIL_TEMPLATE
 from submit_api.utils.token_info import TokenInfo
+
+
+# The manager's final decision on a Management Plan or IEM review. The staff recommendation
+# (PENDING_MANAGER_REVIEW) and the consultation record check are not decisions of this kind.
+REVIEW_DECISION_STATUSES = frozenset({
+    SubmissionReviewStatus.APPROVED.value,
+    SubmissionReviewStatus.REJECTED.value,
+    SubmissionReviewStatus.REVISION_REQUIRED.value,
+})
+REVIEW_DECISION_ITEM_TYPES = frozenset({
+    SubmissionItemType.MANAGEMENT_PLAN_FORM.value,
+    SubmissionItemType.IEM.value,
+})
 
 
 class SubmissionReviewService:
@@ -228,12 +242,53 @@ class SubmissionReviewService:
             if package.completed_on:
                 current_app.logger.error(f"Package {package.id} has already been completed.")
                 raise UnprocessableEntityError("Package has already been completed.")
-            cls._save_submission_review_answers(review, review_data, session)
             status = review_data.get('status')
+            cls._resolve_update_requests_for_decision(item, package, status, session)
+            cls._save_submission_review_answers(review, review_data, session)
             cls.process_review_status(review, status, session)
             session.add(review)
             current_app.logger.info(f"Submission review saved for item {item_id}.")
             return review
+
+    @staticmethod
+    def _get_update_request_section_names(package, update_requests) -> list[str]:
+        """Return the unique section (item type) names covered by the update requests, in package order."""
+        type_ids = {type_id for request in update_requests for type_id in (request.submission_item_types or [])}
+        return list(dict.fromkeys(item.type.name for item in package.items if item.type_id in type_ids))
+
+    @classmethod
+    def _resolve_update_requests_for_decision(cls, item, package, status, session):
+        """Resolve the package's update requests before the Management Plan or IEM review decision is recorded.
+
+        Only the manager's final decision (approve, reject, revision required) on the Management Plan or IEM
+        form is checked. A request the holder has answered must be accepted first, so the decision is refused.
+        Requests the holder has not answered are withdrawn as part of recording the decision.
+        """
+        if status not in REVIEW_DECISION_STATUSES or item.type.name not in REVIEW_DECISION_ITEM_TYPES:
+            return
+
+        active_requests = package.update_requests
+        answered_requests = [
+            request for request in active_requests
+            if request.status == UpdateRequestStatus.PENDING_REVIEW.value
+        ]
+        if answered_requests:
+            section_names = cls._get_update_request_section_names(package, answered_requests)
+            current_app.logger.warning(
+                f"Review decision refused for item {item.id}: answered update requests in {section_names}.")
+            raise BadRequestError(
+                "This decision cannot be recorded until the holder's updates are accepted. "
+                f"Accept the updates in these sections: {', '.join(section_names)}"
+            )
+
+        for request in active_requests:
+            if request.status == UpdateRequestStatus.OPEN.value:
+                request.status = UpdateRequestStatus.CLOSED.value
+                request.active = False
+                session.add(request)
+                current_app.logger.info(
+                    f"Update request {request.id} withdrawn on review decision for item {item.id}.")
+        session.flush()
 
     @classmethod
     def _get_submission_item_approval_processor(cls, item: ItemModel) -> callable:

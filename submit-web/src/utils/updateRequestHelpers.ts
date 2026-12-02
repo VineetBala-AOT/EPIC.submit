@@ -64,3 +64,48 @@ export const formatUnaddressedSectionsMessage = (
 
   return `We noticed ${otherSections} and ${lastSection} haven't been updated yet. Do you still want to submit your package to the EAO?`;
 };
+
+export type ReviewDecisionUpdateRequestSections = {
+  /** Sections whose update request the holder has answered and staff have not yet accepted. */
+  answered: string[];
+  /** Sections whose update request is still open and unanswered by the holder. */
+  open: string[];
+};
+
+const getSectionNames = (
+  submissionPackage: SubmissionPackage,
+  status: string,
+): string[] => {
+  const typeIds = new Set(
+    submissionPackage.update_requests
+      .filter((req) => req.active && req.status === status)
+      .flatMap((req) => req.submission_item_types),
+  );
+  return Array.from(
+    new Set(
+      submissionPackage.items
+        .filter((item) => typeIds.has(item.type_id))
+        .map((item) => item.type.name),
+    ),
+  );
+};
+
+/**
+ * Sections with update requests that must be resolved before the Management Plan
+ * or IEM review decision is recorded: answered requests block the decision, and
+ * open requests are withdrawn when it is confirmed.
+ */
+export const getReviewDecisionUpdateRequestSections = (
+  submissionPackage?: SubmissionPackage,
+): ReviewDecisionUpdateRequestSections => {
+  if (!submissionPackage?.update_requests) {
+    return { answered: [], open: [] };
+  }
+  return {
+    answered: getSectionNames(
+      submissionPackage,
+      UPDATE_REQUEST_STATUS.PENDING_REVIEW.value,
+    ),
+    open: getSectionNames(submissionPackage, UPDATE_REQUEST_STATUS.OPEN.value),
+  };
+};

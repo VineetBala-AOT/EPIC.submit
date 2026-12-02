@@ -75,9 +75,10 @@ export const useGetSubmissionItemForStaff = ({
   return useQuery(options);
 };
 
-type SaveReviewRequestBody = {
+export type SaveReviewRequestBody = {
   status?: string;
   form_answers: Record<string, unknown>;
+  type?: string;
 };
 export const saveSubmissionReview = (
   itemId: number,

@@ -1,7 +1,9 @@
 import {
   getSubmissionItemForStaffQueryOptions,
+  SaveReviewRequestBody,
   useSaveSubmissionReview,
 } from "@/hooks/api/useItems";
+import { useReviewDecisionGuard } from "@/hooks/useReviewDecisionGuard";
 import { Grid } from "@mui/material";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useFormContext } from "react-hook-form";
@@ -69,6 +71,12 @@ export default function ActionButtons() {
   const isDirty = Object.keys(dirtyFields).length > 0;
 
   const navigate = useNavigate();
+  const guardReviewDecision = useReviewDecisionGuard({
+    onBlockedClose: () =>
+      navigate({
+        to: `/staff/projects/${projectId}/submission-packages/${submissionPackageId}`,
+      }),
+  });
 
   const handleSaveAndClose = async () => {
     if (!isDirty || isSaveDisabled) {
@@ -145,9 +153,28 @@ export default function ActionButtons() {
     }
   };
 
-  const handleCompletingReview = async () => {
+  const recordDecision = async (requestBody: SaveReviewRequestBody) => {
     try {
       setIsCompletingReview(true);
+      await saveSubmissionReview(requestBody);
+      setIsCompletingReview(false);
+      notify.success("Review was completed");
+      navigate({
+        to: `/staff/projects/${projectId}`,
+      });
+    } catch (error) {
+      setIsCompletingReview(false);
+      if (isAxiosError(error)) {
+        notify.error(
+          error.response?.data?.message ?? "Failed to complete review",
+        );
+      }
+    }
+  };
+
+  const handleCompletingReview = async () => {
+    let requestBody: SaveReviewRequestBody;
+    try {
       const managerDecision = iemReviewSchema.validateSyncAt(
         "manager",
         getValues(),
@@ -161,7 +188,7 @@ export default function ActionButtons() {
       const updateRequestData = passed
         ? {}
         : iemReviewSchema.validateSyncAt("update_request", getValues());
-      const requestBody = {
+      requestBody = {
         status: passed
           ? SUBMISSION_REVIEW_STATUS.APPROVED
           : SUBMISSION_REVIEW_STATUS.REJECTED,
@@ -171,20 +198,16 @@ export default function ActionButtons() {
         },
         type: SUBMISSION_REVIEW_ENTRY_TYPE.MANAGER_CONFIRMATION,
       };
-
-      await saveSubmissionReview(requestBody);
-      setIsCompletingReview(false);
-      notify.success("Review was completed");
-      navigate({
-        to: `/staff/projects/${projectId}`,
-      });
-    } catch (error) {
-      setIsCompletingReview(false);
+    } catch {
       trigger();
-      if (isAxiosError(error)) {
-        notify.error("Failed to complete review");
-      }
+      return;
     }
+
+    // Re-read the package so the check uses the latest update requests.
+    setIsCompletingReview(true);
+    const { data: submissionPackage } = await refetch();
+    setIsCompletingReview(false);
+    guardReviewDecision(submissionPackage, () => recordDecision(requestBody));
   };
 
   const isSaveDisabled = useMemo(() => {
