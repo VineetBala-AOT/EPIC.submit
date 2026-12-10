@@ -26,10 +26,13 @@ export const buildWorkPhaseOptions = (
   accountProjectWorks.forEach((apw) => {
     const workId = apw.work?.id ?? apw.work_id;
     if (!workId) return;
+    // Prefer the submission phase label configured on the package type for the
+    // work's current phase (package_types.phase_label), falling back to the
+    // track phase name when no label is configured.
     const phase = apw.work?.current_phase;
     const label = formatLabel(
       apw.work?.title ?? "",
-      phase?.display_name || phase?.name || "",
+      apw.work?.phase_label || phase?.display_name || phase?.name || "",
     );
     if (label) {
       options.set(workPhaseKey(workId), { value: workPhaseKey(workId), label });

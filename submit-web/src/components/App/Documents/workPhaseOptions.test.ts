@@ -7,6 +7,7 @@ const work = (
   id: number,
   title: string,
   phase: { name: string; display_name?: string },
+  phaseLabel?: string | null,
 ): AccountProjectWork => ({
   id: id + 1000,
   work_id: id,
@@ -15,6 +16,7 @@ const work = (
     project_id: 1,
     title,
     current_phase: { id: 1, work_type_id: 1, legislated: false, ...phase },
+    phase_label: phaseLabel,
   },
 });
 
@@ -35,6 +37,29 @@ const report: NonWorkPackageMap = {
 };
 
 describe("buildWorkPhaseOptions", () => {
+  it("labels works with the package type phase label when one is configured", () => {
+    const options = buildWorkPhaseOptions([
+      work(
+        7,
+        "EA Work",
+        { name: "Effects", display_name: "Effects Assessment" },
+        "Pre-EA/Early Engagement",
+      ),
+    ]);
+
+    expect(options).toEqual([
+      { value: "work:7", label: "EA Work - Pre-EA/Early Engagement" },
+    ]);
+  });
+
+  it("falls back to the phase display name when the phase label is empty", () => {
+    const options = buildWorkPhaseOptions([
+      work(7, "EA Work", { name: "Effects", display_name: "Effects Assessment" }, null),
+    ]);
+
+    expect(options[0].label).toBe("EA Work - Effects Assessment");
+  });
+
   it("keys works by id and labels them with the phase display name", () => {
     const options = buildWorkPhaseOptions([
       work(7, "EA Work", { name: "Effects", display_name: "Effects Assessment" }),
